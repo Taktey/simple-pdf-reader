@@ -90,7 +90,11 @@ fun ReaderApp(state: ReaderState, onOpen: () -> Unit, onClose: () -> Unit,
     BackHandler(enabled = state != ReaderState.Empty, onBack = onClose)
     BackHandler(enabled = immersive) { fullScreen = false }
     Scaffold(
-        contentWindowInsets = if (immersive) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
+        contentWindowInsets = when {
+            immersive -> WindowInsets(0, 0, 0, 0)
+            session != null -> ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Vertical)
+            else -> ScaffoldDefaults.contentWindowInsets
+        },
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             if (!immersive) TopAppBar(
@@ -340,7 +344,7 @@ private fun DocumentReader(ready: ReaderState.Ready, onPosition: (Int, Int) -> U
                         val page = measurable.measure(constraints.copy(minWidth = contentWidth, maxWidth = contentWidth))
                         layout(constraints.maxWidth, page.height) { page.place(-horizontalOffset.roundToInt(), 0) }
                     },
-                    contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     items(session.pageCount, key = { it }) { index ->
                         PageSurface(session, index)
                     }
@@ -348,7 +352,7 @@ private fun DocumentReader(ready: ReaderState.Ready, onPosition: (Int, Int) -> U
             }
         }
         if (!fullScreen) Surface(tonalElevation = 2.dp) {
-            Column(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center) {
                     ActionIcon(Icons.AutoMirrored.Outlined.NavigateBefore, R.string.previous_page,
@@ -415,8 +419,7 @@ private fun PageSurface(session: PdfSource, index: Int) {
                 workerFailed = error is WorkerFailure || error is WorkerTimeout
             }
         }
-        Surface(Modifier.fillMaxWidth().aspectRatio(aspect), color = Color.White,
-            shadowElevation = 2.dp, shape = RoundedCornerShape(2.dp)) {
+        Surface(Modifier.fillMaxWidth().aspectRatio(aspect), color = Color.White, shadowElevation = 2.dp) {
             Box(contentAlignment = Alignment.Center) {
                 val page = bitmap
                 if (page != null) Image(page.asImageBitmap(), stringResource(R.string.page_label, index + 1), Modifier.fillMaxSize())

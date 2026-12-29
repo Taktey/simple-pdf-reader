@@ -85,6 +85,18 @@ class ReaderScreenTest {
         compose.onNodeWithText("125%").assertIsDisplayed()
         assertEquals(before, position)
         assertEquals(height, viewport.fetchSemanticsNode().size.height)
+        compose.onNodeWithText("По ширине").performClick()
+        compose.onNodeWithText("100%").assertIsDisplayed()
+        fun assertFullWidth() {
+            val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
+            val page = compose.onNodeWithContentDescription("Страница 2").fetchSemanticsNode().boundsInRoot
+            assertEquals(screen.left, page.left, 0f)
+            assertEquals(screen.right, page.right, 0f)
+        }
+        assertFullWidth()
+        viewport.performTouchInput { click(center) }
+        compose.onNodeWithText("100%").assertDoesNotExist()
+        assertFullWidth()
     }
 
     @Test fun invalidDocumentOffersAnotherFile() {
