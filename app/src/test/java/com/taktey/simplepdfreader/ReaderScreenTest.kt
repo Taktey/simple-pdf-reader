@@ -57,6 +57,36 @@ class ReaderScreenTest {
         // The composition owns asynchronous page requests until the rule disposes it.
     }
 
+    @Test fun tapTogglesReaderInPortrait() = checkTapToRead()
+
+    @Test
+    @Config(qualifiers = "w852dp-h393dp-land-xhdpi")
+    fun tapTogglesReaderInLandscape() = checkTapToRead()
+
+    private fun checkTapToRead() {
+        val session = PreviewPdfSource(samplePdf(RuntimeEnvironment.getApplication()))
+        var position = 0 to 0
+        compose.setContent { ReaderTheme {
+            ReaderApp(ReaderState.Ready(session, 1, 80), {}, {}, { page, offset -> position = page to offset }, {})
+        } }
+        compose.onNodeWithContentDescription("Увеличить").performClick()
+        compose.onNodeWithText("125%").assertIsDisplayed()
+        val viewport = compose.onNodeWithTag("document-viewport")
+        val height = viewport.fetchSemanticsNode().size.height
+        val before = position
+        viewport.performTouchInput { click(center) }
+        compose.onNodeWithContentDescription("Поделиться").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Следующая страница").assertDoesNotExist()
+        compose.onNodeWithText("125%").assertDoesNotExist()
+        assertTrue(viewport.fetchSemanticsNode().size.height > height)
+        assertEquals(before, position)
+        viewport.performTouchInput { click(center) }
+        compose.onNodeWithContentDescription("Поделиться").assertIsDisplayed()
+        compose.onNodeWithText("125%").assertIsDisplayed()
+        assertEquals(before, position)
+        assertEquals(height, viewport.fetchSemanticsNode().size.height)
+    }
+
     @Test fun invalidDocumentOffersAnotherFile() {
         var opened = false
         compose.setContent { ReaderTheme {
@@ -127,6 +157,7 @@ class ReaderScreenTest {
         assertEquals("Touch must stop inertia", stoppedAt, position)
         viewport.performTouchInput { up() }
         compose.mainClock.autoAdvance = true
+        compose.onNodeWithContentDescription("Поделиться").assertIsDisplayed()
     }
 
     @Test fun recentDocumentsCanBeOpenedFromHome() {

@@ -9,12 +9,13 @@ import kotlin.math.abs
 
 /** One owner for drag, pinch and fling; a second finger never competes with scrollables. */
 internal suspend fun PointerInputScope.detectReaderGestures(
-    onDown: () -> Unit,
+    stopFling: () -> Boolean,
+    onTap: () -> Unit,
     onTransform: (Offset, Offset, Float) -> Unit,
     onFling: (Velocity) -> Unit,
 ) = awaitEachGesture {
     val down = awaitFirstDown(requireUnconsumed = false)
-    onDown()
+    val stoppedFling = stopFling()
     val tracker = VelocityTracker()
     tracker.addPosition(down.uptimeMillis, down.position)
     var totalPan = Offset.Zero
@@ -25,7 +26,13 @@ internal suspend fun PointerInputScope.detectReaderGestures(
     do {
         val event = awaitPointerEvent()
         if (event.changes.any { it.isConsumed }) { cancelled = true; break }
-        if (event.changes.count { it.pressed } > 1) multiplePointers = true
+        if (event.changes.size > 1) multiplePointers = true
+        val change = event.changes.singleOrNull()
+        if (change != null && change.changedToUp() && !multiplePointers && !pastSlop &&
+            !stoppedFling && change.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis &&
+            (change.position - down.position).getDistance() <= viewConfiguration.touchSlop) {
+            onTap()
+        }
         event.changes.firstOrNull { it.id == down.id }?.let { tracker.addPosition(it.uptimeMillis, it.position) }
         val pan = event.calculatePan()
         val zoom = event.calculateZoom()

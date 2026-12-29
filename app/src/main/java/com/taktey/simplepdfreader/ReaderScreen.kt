@@ -9,6 +9,10 @@ import androidx.compose.ui.geometry.Offset
 import kotlinx.coroutines.Job
 import kotlin.math.abs
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,6 +44,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.horizontalScrollAxisRange
 import androidx.compose.ui.semantics.ScrollAxisRange
@@ -65,12 +70,30 @@ fun ReaderApp(state: ReaderState, onOpen: () -> Unit, onClose: () -> Unit,
               onRecentDelete: (RecentDocument) -> Unit = {}, onRecentClear: () -> Unit = {},
               protectScreen: Boolean = false, onProtectionChange: (Boolean) -> Unit = {}) {
     var showRecent by rememberSaveable { mutableStateOf(false) }
+    val session = (state as? ReaderState.Ready)?.session
+    var fullScreen by rememberSaveable(session) { mutableStateOf(false) }
+    val immersive = fullScreen && session != null
+    val window = LocalActivity.current?.window
+    if (immersive && window != null) {
+        DisposableEffect(window) {
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            val previousBehavior = controller.systemBarsBehavior
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            onDispose {
+                controller.show(WindowInsetsCompat.Type.systemBars())
+                controller.systemBarsBehavior = previousBehavior
+            }
+        }
+    }
     BackHandler(enabled = showRecent) { showRecent = false }
     BackHandler(enabled = state != ReaderState.Empty, onBack = onClose)
+    BackHandler(enabled = immersive) { fullScreen = false }
     Scaffold(
+        contentWindowInsets = if (immersive) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
+            if (!immersive) TopAppBar(
                 title = {
                     Column {
                         Text(if (state is ReaderState.Ready) state.session.file.name else stringResource(R.string.app_name),
@@ -117,7 +140,9 @@ fun ReaderApp(state: ReaderState, onOpen: () -> Unit, onClose: () -> Unit,
                     Text(stringResource(state.message), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(onClick = onOpen) { Text(stringResource(R.string.open_another)) }
                 }
-                is ReaderState.Ready -> key(state.session) { DocumentReader(state, onPosition) }
+                is ReaderState.Ready -> key(state.session) {
+                    DocumentReader(state, onPosition, immersive) { fullScreen = !fullScreen }
+                }
             }
         }
     }
@@ -219,7 +244,8 @@ private fun RecentDocuments(documents: List<RecentDocument>, onBack: () -> Unit,
 }
 
 @Composable
-private fun DocumentReader(ready: ReaderState.Ready, onPosition: (Int, Int) -> Unit) {
+private fun DocumentReader(ready: ReaderState.Ready, onPosition: (Int, Int) -> Unit,
+                           fullScreen: Boolean, toggleControls: () -> Unit) {
     val session = ready.session
     val list = rememberLazyListState(ready.initialPage, ready.initialOffset)
     var horizontalOffset by rememberSaveable { mutableFloatStateOf(0f) }
@@ -237,6 +263,11 @@ private fun DocumentReader(ready: ReaderState.Ready, onPosition: (Int, Int) -> U
     }
     var showPageInput by rememberSaveable { mutableStateOf(false) }
     var pageNumber by rememberSaveable { mutableStateOf("") }
+    val toggleLabel = stringResource(if (fullScreen) R.string.show_controls else R.string.hide_controls)
+    fun toggleReaderUi() {
+        showPageInput = false
+        toggleControls()
+    }
     BackHandler(enabled = showPageInput) { showPageInput = false }
     val currentPage by remember {
         derivedStateOf {
@@ -261,6 +292,7 @@ private fun DocumentReader(ready: ReaderState.Ready, onPosition: (Int, Int) -> U
             }
             Box(Modifier.fillMaxSize().testTag("document-viewport")
                 .semantics {
+                    onClick(label = toggleLabel) { toggleReaderUi(); true }
                     horizontalScrollAxisRange = ScrollAxisRange({ horizontalOffset }, { viewportWidth * (zoom - 1f) })
                     scrollBy { x, y ->
                         horizontalOffset = (horizontalOffset + x).coerceIn(0f, viewportWidth * (zoom - 1f))
@@ -269,7 +301,11 @@ private fun DocumentReader(ready: ReaderState.Ready, onPosition: (Int, Int) -> U
                     }
                 }
                 .pointerInput(session) {
-                    detectReaderGestures(onDown = { flingJob?.cancel() }, onTransform = { centroid, pan, zoomChange ->
+                    detectReaderGestures(stopFling = {
+                        val moving = flingJob?.isActive == true
+                        flingJob?.cancel()
+                        moving
+                    }, onTap = { toggleReaderUi() }, onTransform = { centroid, pan, zoomChange ->
                         val oldZoom = zoom
                         val newZoom = (oldZoom * zoomChange).coerceIn(1f, 3f)
                         val factor = newZoom / oldZoom
@@ -311,7 +347,7 @@ private fun DocumentReader(ready: ReaderState.Ready, onPosition: (Int, Int) -> U
                 }
             }
         }
-        Surface(tonalElevation = 2.dp) {
+        if (!fullScreen) Surface(tonalElevation = 2.dp) {
             Column(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center) {

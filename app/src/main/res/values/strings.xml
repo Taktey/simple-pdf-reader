@@ -8,6 +8,8 @@
     <string name="open_another">Открыть другой PDF</string>
     <string name="share">Поделиться</string>
     <string name="close">Закрыть документ</string>
+    <string name="hide_controls">Скрыть панели чтения</string>
+    <string name="show_controls">Показать панели чтения</string>
     <string name="welcome_title">Документ.\nИ ничего лишнего.</string>
     <string name="welcome_body">Откройте PDF, прочитайте и отправьте туда, где его ждут.</string>
     <string name="local_note">Ваши документы остаются на устройстве</string>
